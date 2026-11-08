@@ -66,7 +66,7 @@
     <form id="uploadForm" hidden>
     <label for="calendarMonth">
       Calendar month
-    </label>he
+    </label>
     <input
       id="calendarMonth"
       type="month"
@@ -76,27 +76,59 @@
     <label for="calendarFile">
       Calendar file
     </label>
-    <input
-      id="calendarFile"
-      type="file"
-      accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif"
-      required
-    >
+<!-- ========================================
+     START STEP 2714
+     PURPOSE: Accept PDF, JPG, and PNG
+     calendar files.
+     ======================================== -->
 
+<input
+  id="calendarFile"
+  type="file"
+  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+  required
+>
+
+<!-- END STEP 2714 -->
     <button
   id="uploadButton"
   type="submit">
   Upload Calendar
 </button>
-  <button
+      
+  </form>
+<!-- ========================================
+     START STEP 2715
+     PURPOSE:
+     Allow administrators to select a
+     previously uploaded calendar for processing.
+     ======================================== -->
+
+<div id="pendingCalendarSection" hidden>
+  <label for="pendingCalendarSelect">
+    Calendars waiting to be processed
+  </label>
+
+  <select id="pendingCalendarSelect">
+    <option value="">
+      Select an uploaded calendar
+    </option>
+  </select>
+  <!-- START STEP 2716: Calendar processing control -->
+
+<button
   id="testExtractionButton"
   type="button"
   hidden>
-  Test Administrator Connection
+  Process Calendar
 </button>
-      
-  </form>
 
+<!-- END STEP 2716 -->
+</div>
+
+<!-- END STEP 2715 -->
+
+  
   <p id="message" role="status"
    aria-live="polite">
   Checking administrator access...
@@ -2510,30 +2542,234 @@ document.getElementById("testSaveButton").addEventListener("click", async functi
         button.disabled = false;
     }
 });
-         loadSavedCalendar();
+      // ========================================
+// START STEP 2711
+// PURPOSE:
+// Reserve this location for restoring
+// uploaded calendars after a page refresh.
+// ========================================
+
+// ========================================
+// END STEP 2711
+// ========================================
+// ========================================
+// START STEP 2717
+// PURPOSE:
+// Retrieve calendars that have been
+// uploaded but not yet processed.
+// ========================================
+
+async function loadPendingCalendars() {
+  const { data, error } = await supabase
+    .from("calendar_imports")
+    .select("import_id, calendar_month, original_filename")
+    .eq("community_id", 1)
+    .eq("status", "uploaded")
+    .order("import_id", { ascending: false });
+
+  if (error) {
+    console.error("Could not load pending calendars:", error);
+    return;
+  }
+
+  console.log("Pending calendars:", data);
+
+  // ========================================
+// START STEP 2718
+// PURPOSE:
+// Display pending calendars in the selector.
+// ========================================
+
+const selector = document.getElementById("pendingCalendarSelect");
+
+selector.innerHTML =
+  '<option value="">Select an uploaded calendar</option>';
+
+for (const calendar of data || []) {
+  const option = document.createElement("option");
+
+  option.value = String(calendar.import_id);
+
+  option.textContent =
+    calendar.calendar_month.substring(0, 7) +
+    " — " +
+    calendar.original_filename +
+    " (Import " + calendar.import_id + ")";
+
+  selector.appendChild(option);
+}
+
+document.getElementById("pendingCalendarSection").hidden =
+  !data || data.length === 0;
+
+// ========================================
+// END STEP 2718
+// ========================================
+}
+
+// ========================================
+// END STEP 2717
+// ========================================
+      
+      
+      loadSavedCalendar();
+
+// ========================================
+// START STEP 2719
+// PURPOSE:
+// Restore calendars waiting to be processed
+// when the administrator opens the page.
+// ========================================
+
+loadPendingCalendars();
+// ========================================
+// START STEP 2720
+// PURPOSE:
+// Let the administrator choose which
+// uploaded calendar to process.
+// ========================================
+
+document.getElementById("pendingCalendarSelect")
+  .addEventListener("change", function() {
+
+    const button =
+      document.getElementById("testExtractionButton");
+
+    const selectedImportId = Number(this.value);
+
+    if (
+      !Number.isSafeInteger(selectedImportId) ||
+      selectedImportId <= 0
+    ) {
+      delete button.dataset.importId;
+      button.hidden = true;
+      return;
+  // ========================================
+// START STEP 2726
+// PURPOSE:
+// Clear the calendar selection after
+// successful extraction.
+// ========================================
+
+document.getElementById("pendingCalendarSelect").value = "";
+
+// ========================================
+// END STEP 2726
+// ========================================
+    } 
+    button.dataset.importId = String(selectedImportId);
+    button.hidden = false;
+  });
+
+// ========================================
+// END STEP 2720
+// ========================================
+
+// ========================================
+// END STEP 2719
+// ========================================
 
 window.testCalendarDay = getCalendarDay;
       
     document.getElementById("testExtractionButton")
   .addEventListener("click", async function() {
     const button = this;
-    button.disabled = true;
-    message.textContent =
-      "Testing administrator connection...";
 
+    // ========================================
+// START STEP 2734
+// PURPOSE:
+// Prevent a second extraction request
+// while one is already running.
+// ========================================
+
+if (button.disabled) {
+  return;
+}
+
+// ========================================
+// END STEP 2734
+// ========================================
+    // ========================================
+// START STEP 2705
+// PURPOSE:
+// Prevent extraction without a valid
+// newly uploaded calendar import ID.
+// ========================================
+
+const importId = Number(button.dataset.importId);
+
+if (!Number.isSafeInteger(importId) || importId <= 0) {
+  message.textContent =
+    "Please upload a calendar before processing it.";
+  return;
+}
+
+// ========================================
+// END STEP 2705
+// ========================================
+    button.disabled = true;
+
+// ========================================
+// START STEP 2729
+// PURPOSE:
+// Prevent changing the selected calendar
+// while extraction is running.
+// ========================================
+
+document.getElementById("pendingCalendarSelect").disabled = true;
+
+// ========================================
+// END STEP 2729
+// ========================================
+    
+    message.textContent =
+        // ========================================
+        // START STEP 2731
+        // PURPOSE:
+        // Tell the administrator that the calendar
+        // is being read and activities extracted.
+        // ========================================
+
+        message.textContent =
+            "Processing calendar. Reading activities and dates. " +
+            "Please wait; this may take a minute.";
+
+        // ========================================
+        // END STEP 2731
+        // ========================================
     try {
       const { data, error } =
         await supabase.functions.invoke(
           "extract-calendar",
           
-          { body: {} }
+          {
+            body: {
+              import_id: Number(button.dataset.importId)
+  }
+}
         );
 
       if (error) {
         throw error;
       }
+// ========================================
+// START STEP 2722
+// PURPOSE:
+// Verify that calendar extraction succeeded.
+// ========================================
+
+if (!data || data.success !== true) {
+  throw new Error(
+    data?.error || "Calendar extraction did not complete."
+  );
+}
+
+// ========================================
+// END STEP 2722
+// ========================================
 message.style.whiteSpace = "pre-wrap";
-console.log("Calendar extraction diagnostics:", {
+console.log("Calendar extraction diagnostics:", 
+{
   extracted_length: data.extracted_length,
   response_status: data.response_status,
   output_items: data.output_items
@@ -2544,10 +2780,48 @@ console.log("Calendar extraction diagnostics:", {
   ? "\n\nEXTRACTED CALENDAR ACTIVITIES:\n\n" +
     data.extracted_text
   : "");
-      
+  // ========================================
+// START STEP 2724
+// PURPOSE:
+// Refresh the calendar review screen and
+// pending upload list after extraction.
+// ========================================
+
+await loadSavedCalendar();
+await loadPendingCalendars();
+
+// ========================================
+// START STEP 2725
+// PURPOSE:
+// Prevent accidentally processing the
+// same calendar again after success.
+// ========================================
+
+delete button.dataset.importId;
+button.hidden = true;
+
+// ========================================
+// END STEP 2725
+// ========================================
+
+// ========================================
+// END STEP 2724
+// ========================================
     } catch (error) {
       message.textContent =
-        "Connection test failed: " + error.message;
+        // ========================================
+        // START STEP 2732
+        // PURPOSE:
+        // Display a clear error message if
+        // calendar processing fails.
+        // ========================================
+        
+        message.textContent =
+          "Calendar processing failed: " + error.message;
+        
+        // ========================================
+        // END STEP 2732
+        // ======================================== 
 
     } finally {
       button.disabled = false;
@@ -2609,8 +2883,7 @@ if (userError || !userData.user) {
   );
 }
 
-const { error: recordError } =
-  await supabase
+const { data: newImport, error: recordError } =  await supabase
     .from("calendar_imports")
     .insert({
       community_id: 1,
@@ -2618,26 +2891,93 @@ const { error: recordError } =
       original_filename: file.name,
       storage_path: storagePath,
       status: "uploaded",
-      uploaded_by: userData.user.id
-    });
+           uploaded_by: userData.user.id
+    })
+    .select("import_id")
+    .single();
 
-if (recordError) {
+      if (recordError) {
   throw new Error(
     "File saved, but calendar record failed: " +
     recordError.message
   );
 }
+// ========================================
+// START STEP 2702
+// PURPOSE:
+// Remember the newly uploaded calendar ID
+// for the extraction process.
+// ========================================
 
+document.getElementById("testExtractionButton").dataset.importId =
+  String(newImport.import_id);
+// ========================================
+// START STEP 2706
+// PURPOSE:
+// Show the calendar processing button
+// after a successful upload.
+// ========================================
+
+document.getElementById("testExtractionButton").hidden = false;
+
+// ========================================
+// END STEP 2706
+// ========================================
+ console.log(
+  "New calendar uploaded:",
+  newImport.import_id
+);
+
+// ========================================
+// END STEP 2702
+// ========================================
       message.textContent =
         "Calendar file uploaded successfully. " +
         "It has not been published.";
+// ========================================
+// START STEP 2727
+// PURPOSE:
+// Refresh the pending calendar selector
+// after a successful upload.
+// ========================================
 
+await loadPendingCalendars();
+
+// ========================================
+// END STEP 2727
+// ========================================
+
+// ========================================
+// START STEP 2728
+// PURPOSE:
+// Select the newly uploaded calendar
+// in the pending calendar dropdown.
+// ========================================
+
+document.getElementById("pendingCalendarSelect").value =
+  String(newImport.import_id);
+
+// ========================================
+// END STEP 2728
+// ========================================
     } catch (error) {
       message.textContent =
         "Upload failed: " + error.message;
 
     } finally {
       uploadButton.disabled = false;
+      // ========================================
+// START STEP 2730
+// PURPOSE:
+// Restore the calendar selector after
+// extraction succeeds or fails.
+// ========================================
+
+document.getElementById("pendingCalendarSelect").disabled = false;
+
+// ========================================
+// END STEP 2730
+// ========================================
     }
   });
   </script>
