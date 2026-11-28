@@ -52,6 +52,23 @@
     [hidden] {
   display: none !important;
 }
+/* ========================================
+   START STEP 3041
+   PURPOSE:
+   Make the currently focused activity
+   field clearly visible to the administrator.
+   ======================================== */
+
+#reviewActivities input:focus,
+#reviewActivities select:focus,
+#reviewActivities button:focus {
+  outline: 3px solid #234d68;
+  outline-offset: 3px;
+}
+
+/* ========================================
+   END STEP 3041
+   ======================================== */
   </style>
 </head>
 <body>
@@ -232,6 +249,78 @@
     supabaseUrl,
     supabaseKey
   );
+// ========================================
+// START STEP 3040
+// PURPOSE:
+// Prevent accidental activity field changes
+// when scrolling with Page Up, Page Down,
+// or the mouse wheel.
+//
+// Preserve normal keyboard editing with
+// Tab, arrow keys, and the space bar.
+// ========================================
+
+const reviewScrollArea =
+  document.getElementById("reviewActivities");
+
+// Redirect Page Up and Page Down to page scrolling.
+reviewScrollArea.addEventListener("keydown", function(event) {
+
+  if (
+    !event.target.matches("input, select") ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return;
+  }
+
+  if (
+    event.key === "PageDown" ||
+    event.key === "PageUp"
+  ) {
+    event.preventDefault();
+
+    const direction =
+      event.key === "PageDown" ? 1 : -1;
+
+    window.scrollBy({
+      top: direction * window.innerHeight * 0.85,
+      behavior: "instant"
+    });
+  }
+
+}, true);
+
+// Prevent mouse-wheel changes to focused fields.
+reviewScrollArea.addEventListener("wheel", function(event) {
+
+  if (
+    event.target.matches("input, select") &&
+    event.target === document.activeElement &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    event.cancelable
+  ) {
+    event.preventDefault();
+
+    const multiplier =
+      event.deltaMode === 1 ? 18 :
+      event.deltaMode === 2 ? window.innerHeight : 1;
+
+    window.scrollBy({
+      top: event.deltaY * multiplier,
+      behavior: "instant"
+    });
+  }
+
+}, { passive: false, capture: true });
+
+// ========================================
+// END STEP 3040
+// ========================================
+
       
 let locationDictionary = {};
 
