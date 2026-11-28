@@ -69,6 +69,23 @@
 /* ========================================
    END STEP 3041
    ======================================== */
+/* START STEP 3059 — Highlight fields changed from the original CSV. */
+.changed-activity-field {
+  background-color: #fff4d6;
+  color: #222;
+  border-left: 4px solid #c99700;
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+.original-field-value {
+  display: block;
+  font-size: 16px;
+  color: #555;
+  font-weight: normal;
+  margin-top: 4px;
+}
+#dailyChangeSummary { font-size: 18px; font-weight: bold; margin-top: 16px; }
+/* END STEP 3059 */
   </style>
 </head>
 <body>
@@ -208,6 +225,9 @@
 <ul id="reviewActivities">  
  </ul>
   
+<!-- START STEP 3060 — Show the count of modified activities. -->
+<p id="dailyChangeSummary" role="status" aria-live="polite" hidden></p>
+<!-- END STEP 3060 -->
   <label>
   <input type="checkbox" id="confirmDayTimes">
   I have reviewed and confirmed all activities and times.
@@ -1725,6 +1745,9 @@ function markStructuredDayChanged() {
 
   structuredDayHasUnsavedChanges = true;
 
+  // STEP 3064 — Refresh after the editing handler finishes updating fields.
+  queueMicrotask(updateStructuredChangeHighlights);
+
 }
 
 // ========================================
@@ -2520,6 +2543,9 @@ async function displayCalendarReviewDay(dayNumber) {
   confirmation.disabled = true;
   document.getElementById("approveDayButton").disabled = true;
   document.getElementById("reviewActivities").replaceChildren();
+  // STEP 3068 — Clear stale summary during navigation.
+  document.getElementById("dailyChangeSummary").hidden = true;
+  document.getElementById("dailyChangeSummary").textContent = "";
   try {
   // END STEP 2959
 
@@ -2576,6 +2602,8 @@ if (Array.isArray(dayActivities)) {
 }
 
 await displayStructuredReviewActivities(dayActivities);
+// STEP 3067 — Highlight saved corrections when the day loads.
+updateStructuredChangeHighlights();
 
 // ========================================
 // END STEP 2936
@@ -3359,6 +3387,87 @@ updateDisplayedTime();
 // from the administrator review interface
 // for submission to the database.
 // ========================================
+
+// START STEPS 3062–3066 — Compare original CSV values and display differences.
+// This is display-only; never modify original data or saved records.
+function compareActivityValues(original, current) {
+  const normalize = value => String(value ?? "").trim();
+  const code = normalize(original.location_code);
+  const originalLocation = Object.hasOwn(locationDictionary, code.toUpperCase())
+    ? locationDictionary[code.toUpperCase()] : code;
+  const fields = [
+    ["name", normalize(original.activity_name), normalize(current.activity_name)],
+    ["time", normalize(original.start_time), normalize(current.start_time)],
+    ["location", normalize(originalLocation), normalize(current.location)],
+    ["notes", normalize(original.notes), normalize(current.notes)],
+    ["status", original.status || "scheduled", current.status || "scheduled"],
+    ["closure", original.is_closure === true, current.is_closure === true]
+  ];
+  return fields.filter(([, before, after]) => before !== after);
+}
+
+function formatOriginalActivityValue(field, value) {
+  if (field === "closure") return value ? "Closed" : "Not closed";
+  if (field === "status") return value === "canceled" ? "Canceled" : "Scheduled";
+  if (value === "" || value == null) return "Not specified";
+  if (field === "time" && /^\d{2}:\d{2}$/.test(value)) {
+    const [hour, minute] = value.split(":");
+    return (Number(hour) % 12 || 12) + ":" + minute + (Number(hour) >= 12 ? " PM" : " AM");
+  }
+  return String(value);
+}
+
+function updateStructuredChangeHighlights() {
+  const summary = document.getElementById("dailyChangeSummary");
+  const list = document.getElementById("reviewActivities");
+  list.querySelectorAll(".changed-activity-field").forEach(el => el.classList.remove("changed-activity-field"));
+  list.querySelectorAll(".original-field-value").forEach(el => el.remove());
+  summary.hidden = true;
+  if (savedCalendarFormat !== "csv") return;
+  const originals = getStructuredCalendarDay(currentReviewDay);
+  if (!Array.isArray(originals)) return;
+  const items = [...list.querySelectorAll("li[data-activity-position]")];
+  if (!items.length) {
+    if (originals.length === 0 && document.getElementById("confirmStructuredEmptyDay")) {
+      summary.textContent = "0 of 0 activities modified from the original CSV.";
+      summary.hidden = false;
+    }
+    return;
+  }
+  const current = collectStructuredReviewActivities();
+  if (!Array.isArray(current)) return;
+  const selectors = {
+    name: ".review-activity-text", time: ".structured-activity-time",
+    location: ".structured-activity-location", notes: ".structured-activity-notes",
+    status: ".structured-activity-status", closure: ".structured-activity-closure-input"
+  };
+  let count = 0;
+  current.forEach(record => {
+    const original = originals.find(a => Number(a.activity_position) === record.activity_position);
+    const item = items.find(el => Number(el.dataset.activityPosition) === record.activity_position);
+    if (!original || !item) return;
+    const changes = compareActivityValues(original, record);
+    if (changes.length) count++;
+    changes.forEach(([field, before]) => {
+      let anchor = item.querySelector(selectors[field]);
+      if (!anchor) return;
+      // Highlight the entire status/closure label, not just the control.
+      if (field === "status" || field === "closure") anchor = anchor.closest("label") || anchor;
+      // A deleted note is hidden; highlight its visible edit button instead.
+      if (field === "notes" && anchor.hidden) {
+        anchor = [...item.querySelectorAll("button")].find(b => b.textContent === "Edit Notes") || anchor;
+      }
+      anchor.classList.add("changed-activity-field");
+      const marker = document.createElement("span");
+      marker.className = "original-field-value";
+      marker.textContent = "Original " + field + ": " + formatOriginalActivityValue(field, before);
+      anchor.after(marker);
+    });
+  });
+  summary.textContent = count + " of " + current.length + " activities modified from the original CSV.";
+  summary.hidden = false;
+}
+// END STEPS 3062–3066
 
 function collectStructuredReviewActivities() {
 
