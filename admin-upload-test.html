@@ -7,7 +7,7 @@
   <title>Upload Calendar | PickMyActivities</title>
   <style>
     body {
-      font-family: Arial, sans-serif;ye
+      font-family: Arial, sans-serif;
       font-size: 18px;
       line-height: 1.5;
       max-width: 650px;
@@ -59,7 +59,7 @@
 
   <p class="note">
     Select the month and choose a calendar
-    photograph or PDF. Calendars must be
+    CSV, photograph or PDF. Calendars must be
     reviewed before they are published.
   </p>
 
@@ -85,7 +85,7 @@
 <input
   id="calendarFile"
   type="file"
-  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+  accept=".csv,text/csv,.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
   required
 >
 
@@ -193,7 +193,7 @@
   
   <label>
   <input type="checkbox" id="confirmDayTimes">
-  I have reviewed and confirmed all activity times.
+  I have reviewed and confirmed all activities and times.
 </label>
   
  <!-- START STEP 2545 -->
@@ -437,10 +437,17 @@ document.getElementById("addLocationForm")
 // END: ADD LOCATION
 // ========================================
     
-  const allowedExtensions = [
-    "pdf", "jpg", "jpeg", "png", "heic", "heif"
-  ];
+// ==================================================
+// START STEP 2817
+// PURPOSE: Define permitted calendar file extensions.
+// CSV files will be processed directly without AI.
+// ==================================================
 
+const allowedExtensions = [
+    "csv", "pdf", "jpg", "jpeg", "png"
+];
+
+// END STEP 2817
   const maximumFileSize = 10 * 1024 * 1024;
 
   function validateCalendarFile(file) {
@@ -454,7 +461,12 @@ document.getElementById("addLocationForm")
       .toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
-      return "Please choose a PDF or supported photograph.";
+// START STEP 2818
+// PURPOSE: Inform administrators of supported file types.
+
+return "Please choose a CSV, PDF, or supported photograph.";
+
+// END STEP 2818
     }
 
     if (file.size > maximumFileSize) {
@@ -487,14 +499,47 @@ const uploadButton =
 // administrator confirms the day's times.
 // ========================================
 
+// ========================================
+// START STEP 2873
+// PURPOSE:
+// Apply additional validation to CSV
+// calendars while preserving the existing
+// PDF and photograph approval behavior.
+// ========================================
+
 document.getElementById("confirmDayTimes")
   .addEventListener("change", function () {
 
-    document.getElementById("approveDayButton").disabled =
-      !this.checked;
+    const approveButton =
+      document.getElementById("approveDayButton");
+
+    approveButton.disabled = true;
+
+    if (!this.checked || this.disabled) {
+      return;
+    }
+
+    if (savedCalendarFormat === "csv") {
+
+      const validation = validateStructuredReviewDay();
+
+      if (!validation.valid) {
+
+        this.checked = false;
+        alert(validation.message);
+        return;
+
+      }
+
+    }
+
+    approveButton.disabled = false;
 
   });
 
+// ========================================
+// END STEP 2873
+// ========================================
 // ========================================
 // END STEP 1459
 // ========================================
@@ -502,7 +547,27 @@ document.getElementById("confirmDayTimes")
    
 document.getElementById("approveDayButton")
   .addEventListener("click", async function() {
-// START STEP 1932
+// ========================================
+// START STEP 2958 — initialize save controls before either format branch
+const saveButton = document.getElementById("approveDayButton");
+const originalSaveButtonText = saveButton.textContent;
+// END STEP 2958
+// START STEP 2912
+// PURPOSE:
+// Prevent duplicate Save & Approve
+// requests while a structured calendar
+// day is already being saved.
+// ========================================
+
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+
+// ========================================
+// END STEP 2912
+// ========================================
+    
+    // START STEP 1932
 // PURPOSE: Prepare Save & Approve for controlled testing.
 // alert("Save & Approve is temporarily unavailable while we finish the new saving process.");
 // return;
@@ -523,6 +588,189 @@ if (!document.getElementById("confirmDayTimes").checked) {
 
 // ========================================
 // END STEP 1637
+// ========================================
+
+    // ========================================
+// START STEP 2876
+// PURPOSE:
+// Keep structured CSV records separate
+// from the existing text-based saving
+// process until CSV saving is implemented.
+// ========================================
+
+// ========================================
+// START STEP 2913
+// PURPOSE:
+// Validate structured CSV activities
+// before beginning the saving process.
+// ========================================
+
+if (savedCalendarFormat === "csv") {
+
+  const validation = validateStructuredReviewDay();
+
+  if (!validation.valid) {
+    document.getElementById("dayApprovalStatus").textContent =
+      validation.message;
+
+    return;
+  }
+// ========================================
+// START STEP 2914
+// PURPOSE:
+// Collect reviewed activity information
+// and explicit empty-day confirmation
+// for submission to the database.
+// ========================================
+
+const reviewedActivities =
+  collectStructuredReviewActivities();
+
+const emptyDayConfirmed =
+  document.getElementById(
+    "confirmStructuredEmptyDay"
+  )?.checked === true;
+
+// ========================================
+// END STEP 2914
+// ========================================
+// ========================================
+// START STEP 2915
+// PURPOSE:
+// Capture the calendar import ID and
+// selected date before submitting
+// reviewed activities to the database.
+// ========================================
+
+const structuredImportId = currentImportId;
+
+const structuredApprovalDate =
+  savedCalendarMonth.substring(0, 7) +
+  "-" +
+  String(currentReviewDay).padStart(2, "0");
+
+// ========================================
+// END STEP 2915
+// ========================================
+// ========================================
+// START STEP 2916
+// PURPOSE:
+// Activate saving safeguards and provide
+// visible feedback to the administrator.
+// ========================================
+
+structuredSaveInProgress = true;
+// START STEP 2960 — freeze activity editing during save.
+const frozenControls = Array.from(document.querySelectorAll("#reviewActivities input, #reviewActivities select, #reviewActivities button")).filter(control => !control.disabled);
+frozenControls.forEach(control => control.disabled = true);
+// END STEP 2960
+
+saveButton.disabled = true;
+saveButton.textContent = "Saving...";
+
+document.getElementById("confirmDayTimes").disabled = true;
+
+document.getElementById("dayApprovalStatus").textContent =
+  "Saving CSV activities and approving the day...";
+
+// ========================================
+// END STEP 2916
+// ========================================
+  
+  
+  // ========================================
+// START STEP 2917
+// PURPOSE:
+// Submit reviewed CSV activities to
+// Supabase and handle the result.
+// ========================================
+
+try {
+
+  await submitStructuredReviewDay(
+    structuredImportId,
+    structuredApprovalDate,
+    reviewedActivities,
+    emptyDayConfirmed
+  );
+
+  // ========================================
+// START STEP 2949
+// PURPOSE:
+// Clear the unsaved-changes indicator
+// after CSV activities have been
+// successfully saved to the database.
+// ========================================
+
+structuredDayHasUnsavedChanges = false;
+
+// ========================================
+// END STEP 2949
+// ========================================
+
+  document.getElementById("dayApprovalStatus").textContent =
+    "Activities saved and day approved successfully.";
+  // ========================================
+// START STEP 2918
+// PURPOSE:
+// Refresh approved days and publication
+// eligibility after a successful save.
+// ========================================
+
+try {
+
+  await loadApprovedDays();
+  updateApprovalProgress();
+
+} catch (refreshError) {
+
+  console.error(
+    "Approval progress refresh failed:",
+    refreshError
+  );
+
+  document.getElementById("dayApprovalStatus").textContent =
+    "Activities saved and day approved, but the approval display could not be refreshed.";
+
+}
+
+// ========================================
+// END STEP 2918
+// ========================================
+
+} catch (error) {
+
+  console.error("CSV day saving failed:", error);
+
+  document.getElementById("dayApprovalStatus").textContent =
+    "Saving failed: " + error.message;
+
+} finally {
+
+  frozenControls.forEach(control => control.disabled = false);
+  structuredSaveInProgress = false;
+
+  saveButton.textContent = originalSaveButtonText;
+  saveButton.disabled = true;
+
+  document.getElementById("confirmDayTimes").checked = false;
+  document.getElementById("confirmDayTimes").disabled =
+    document.getElementById("confirmStructuredEmptyDay")?.checked === false;
+
+}
+
+// ========================================
+// END STEP 2917
+// ========================================
+  return;
+}
+
+// ========================================
+// END STEP 2913
+// ========================================
+
+// ========================================
+// END STEP 2876
 // ========================================
 
     const [year, month] = savedCalendarMonth.split("-").map(Number);
@@ -818,6 +1066,7 @@ if (dayAdminError || !dayAdministrator) {
 // return at the start of the click handler.
 // ========================================
 
+// Button references initialized at the start of the handler.
 
     
 try {
@@ -849,8 +1098,6 @@ document.getElementById("dayApprovalStatus").textContent =
 // it to "Saving...".
 // ========================================
 
-const saveButton = document.getElementById("approveDayButton");
-const originalSaveButtonText = saveButton.textContent;
 
 saveButton.disabled = true;
 saveButton.textContent = "Saving...";
@@ -1088,14 +1335,46 @@ let currentReviewDay = 1;
 
     document.getElementById("nextUnapprovedButton")
   .addEventListener("click", async function() {
+// ========================================
+// START STEP 2909
+// PURPOSE:
+// Prevent navigation to the next
+// unapproved day while CSV activities
+// are saving.
+// ========================================
+
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+
+// ========================================
+// END STEP 2909
+// ========================================
+    
     const nextDay = findNextUnapprovedDay();
 
-    if (nextDay === null) {
-      alert("There are no more unapproved days ahead.");
-      return;
-    }
+if (nextDay === null) {
+  alert("There are no more unapproved days ahead.");
+  return;
+}
 
-    currentReviewDay = nextDay;
+// ========================================
+// START STEP 2948
+// PURPOSE:
+// Warn the administrator before moving
+// to the next unapproved day when
+// unsaved CSV corrections exist.
+// ========================================
+
+if (!confirmLeavingStructuredDay()) {
+  return;
+}
+
+// ========================================
+// END STEP 2948
+// ========================================
+
+currentReviewDay = nextDay;
 
 const [year, month] = savedCalendarMonth.split("-").map(Number);
 const reviewDate = new Date(year, month - 1, currentReviewDay);
@@ -1116,15 +1395,57 @@ document.getElementById("dayApprovalStatus").textContent =
     ? "This day has already been approved."
     : "";
 
-await displayReviewActivities(getCalendarDay(currentReviewDay));  });
+// ========================================
+// START STEP 2922
+// PURPOSE:
+// Display the next unapproved calendar
+// day using the appropriate review
+// interface for CSV, PDF, or images.
+// ========================================
+
+await displayCalendarReviewDay(currentReviewDay);
+
+// ========================================
+// END STEP 2922
+// ========================================  
+  });
 
 document.getElementById("previousDayButton")
-  .addEventListener("click", async function() {
+  .addEventListener("click", async function()  {
+
+// ========================================
+// START STEP 2907
+// PURPOSE:
+// Prevent navigation to the previous
+// day while CSV activities are saving.
+// ========================================
+
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+
+// ========================================
+// END STEP 2907
+// ========================================
     if (currentReviewDay <= 1) {
       alert("You are already on the first day.");
       return;
     }
+// ========================================
+// START STEP 2946
+// PURPOSE:
+// Warn the administrator before leaving
+// a day containing unsaved CSV corrections.
+// ========================================
 
+if (!confirmLeavingStructuredDay()) {
+  return;
+}
+
+// ========================================
+// END STEP 2946
+// ========================================
+    
     currentReviewDay -= 1;
 
     const [year, month] = savedCalendarMonth.split("-").map(Number);
@@ -1145,13 +1466,40 @@ document.getElementById("previousDayButton")
         ? "This day has already been approved."
         : "";
 
-    await displayReviewActivities(getCalendarDay(currentReviewDay));
+// ========================================
+// START STEP 2921
+// PURPOSE:
+// Display the previous calendar day
+// using the appropriate review interface.
+// Supports CSV, PDF, and image calendars.
+// ========================================
+
+await displayCalendarReviewDay(currentReviewDay);
+
+// ========================================
+// END STEP 2921
+// ========================================
   });
 
       
       
 document.getElementById("nextDayButton").addEventListener("click", async function() {
-if (!savedCalendarMonth) {
+// ========================================
+// START STEP 2908
+// PURPOSE:
+// Prevent navigation to the next day
+// while CSV activities are saving.
+// ========================================
+
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+
+// ========================================
+// END STEP 2908
+// ========================================
+  
+  if (!savedCalendarMonth) {
   alert("The calendar is still loading. Please try again.");
   return;
 }
@@ -1164,7 +1512,23 @@ if (nextDay > daysInMonth) {
   return;
 }
 
-const dayText = getCalendarDay(nextDay);
+// ========================================
+// START STEP 2947
+// PURPOSE:
+// Warn the administrator before moving
+// to the next day when unsaved CSV
+// corrections exist.
+// ========================================
+
+if (!confirmLeavingStructuredDay()) {
+  return;
+}
+
+// ========================================
+// END STEP 2947
+// ========================================
+  
+// Day data is loaded by displayCalendarReviewDay.
   
   currentReviewDay = nextDay;
     document.getElementById("dayApprovalStatus").textContent = "";
@@ -1194,9 +1558,145 @@ document.getElementById("reviewDate").textContent =
     year: "numeric"
   });
 
-await displayReviewActivities(dayText);
-  });
+// ========================================
+// START STEP 2923
+// PURPOSE:
+// Display the next calendar day using
+// the appropriate review interface
+// for CSV, PDF, or image calendars.
+// ========================================
+
+await displayCalendarReviewDay(currentReviewDay);
+
+// ========================================
+// END STEP 2923
+// ========================================
+});
       let savedCalendarText = "";
+    // ========================================
+// START STEP 2849
+// PURPOSE:
+// Store structured CSV calendar data
+// and identify the loaded calendar format.
+// ========================================
+
+let savedCalendarData = null;
+let savedCalendarFormat = null;
+// ========================================
+// START STEP 2906
+// PURPOSE:
+// Track whether a structured calendar
+// day is currently being saved.
+// Prevent conflicting operations while
+// waiting for the database response.
+// ========================================
+
+let structuredSaveInProgress = false;
+
+// ========================================
+// END STEP 2906
+// ========================================
+
+  // ========================================
+// START STEP 2937
+// PURPOSE:
+// Track unsaved changes made during
+// structured CSV calendar review.
+// ========================================
+
+let structuredDayHasUnsavedChanges = false;
+
+// ========================================
+// END STEP 2937
+// ========================================
+// ========================================
+// START STEP 2954
+// PURPOSE:
+// Track whether a calendar review day
+// is currently being loaded.
+// Prevent conflicting review operations
+// while waiting for Supabase.
+// ========================================
+
+let calendarReviewLoading = false;
+let calendarProcessing = false;
+
+// ========================================
+// END STEP 2954
+// ========================================
+// ========================================
+// START STEP 2938
+// PURPOSE:
+// Mark the current CSV day as having
+// unsaved changes whenever an activity
+// is modified by the administrator.
+// ========================================
+
+function markStructuredDayChanged() {
+
+  structuredDayHasUnsavedChanges = true;
+
+}
+
+// ========================================
+// END STEP 2938
+// ========================================   
+
+// ========================================
+// START STEP 2945
+// PURPOSE:
+// Warn the administrator before leaving
+// a CSV calendar day containing unsaved
+// activity corrections.
+// ========================================
+
+function confirmLeavingStructuredDay() {
+
+  if (
+    savedCalendarFormat !== "csv" ||
+    !structuredDayHasUnsavedChanges
+  ) {
+    return true;
+  }
+
+  return window.confirm(
+    "You have unsaved changes for this day.\n\n" +
+    "Click OK to discard your changes and continue.\n" +
+    "Click Cancel to stay on this day."
+  );
+
+}
+
+// ========================================
+// END STEP 2945
+// ========================================   
+
+// ========================================
+// START STEP 2951
+// PURPOSE:
+// Warn the administrator before closing
+// or refreshing the browser when unsaved
+// CSV activity corrections exist.
+// ========================================
+
+window.addEventListener("beforeunload", function (event) {
+
+  if (structuredDayHasUnsavedChanges ||
+      structuredSaveInProgress) {
+
+    event.preventDefault();
+    event.returnValue = "";
+
+  }
+
+});
+
+// ========================================
+// END STEP 2951
+// ========================================
+
+// END STEP 2849
+// ========================================
       let savedCalendarMonth = "";
       let currentImportId = null;
       let approvedDays = new Set();
@@ -1236,7 +1736,48 @@ publishButton.disabled =
 
 document.getElementById("publishCalendarButton")
   .addEventListener("click", async function () {
+// ========================================
+// START STEP 2911
+// PURPOSE:
+// Prevent calendar publication while
+// CSV activities are being saved.
+// ========================================
 
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+// TEST BUILD: publication intentionally blocked.
+alert("Publication is disabled in this CSV test build.");
+return;
+
+// ========================================
+// END STEP 2911
+// ========================================
+
+// ========================================
+// START STEP 2953
+// PURPOSE:
+// Prevent calendar publication when
+// unsaved CSV activity corrections exist.
+// ========================================
+
+if (
+  savedCalendarFormat === "csv" &&
+  structuredDayHasUnsavedChanges
+) {
+
+  alert(
+    "Please save your activity corrections before publishing the calendar."
+  );
+
+  return;
+
+}
+
+// ========================================
+// END STEP 2953
+// ========================================
+    
 // START STEP 2237
 // PURPOSE: Require confirmation before publishing a calendar.
 // This step does not publish or modify any records.
@@ -1570,23 +2111,45 @@ function findNextUnapprovedDay() {
     (data || []).map(row => row.calendar_date)
   );
 }
-  async function loadSavedCalendar() {
+  async function loadSavedCalendar(importId = null) {
       
-  const { data, error } = await supabase
+  let query = supabase
   .from("calendar_imports")
 // START STEP 2252
 // PURPOSE: Retrieve the calendar's publication status
 // so we can prevent accidental repeat publication.
 
-.select("import_id, extracted_text, calendar_month, status")
+// ========================================
+// START STEP 2847
+// PURPOSE:
+// Retrieve both traditional text extraction
+// and structured CSV calendar data.
+// ========================================
 
+.select(
+  "import_id, extracted_text, extracted_data, " +
+  "import_format, calendar_month, status"
+)
+
+// END STEP 2847
+// ========================================
 // END STEP 2252
     
-    .eq("community_id", 1)
-  .not("extracted_text", "is", null)
-  .order("import_id", { ascending: false })
-  .limit(1)
-  .single();
+    .eq("community_id", 1)// ========================================
+// START STEP 2924
+// PURPOSE:
+// Load calendars containing either
+// extracted text or structured CSV data.
+// ========================================
+
+.or("extracted_text.not.is.null,extracted_data.not.is.null")
+
+// ========================================
+// END STEP 2924
+// ========================================
+  .order("import_id", { ascending: false });
+  if (importId !== null) query = query.eq("import_id", importId);
+  const { data, error } = await query.limit(1).single();
 
   if (error) {
     console.error("Could not load saved calendar:", error);
@@ -1594,6 +2157,19 @@ function findNextUnapprovedDay() {
   }
 
       currentImportId = data.import_id;
+    // ========================================
+// START STEP 2850
+// PURPOSE:
+// Initialize the calendar format and
+// structured data whenever a calendar
+// is loaded.
+// ========================================
+
+savedCalendarFormat = data.import_format ?? null;
+savedCalendarData = data.extracted_data ?? null;
+
+// END STEP 2850
+// ========================================
 console.log("Selected calendar import:", currentImportId);
 
     // START STEP 2253
@@ -1608,9 +2184,39 @@ publishCalendarButton.dataset.published =
 
 // END STEP 2253
 
-  if (data?.extracted_text) {
-    savedCalendarText = data.extracted_text;
-    savedCalendarMonth = data.calendar_month;
+  // ========================================
+// START STEP 2925
+// PURPOSE:
+// Recognize both structured CSV calendars
+// and traditional text-based calendars.
+// ========================================
+
+if (
+  data?.extracted_text ||
+  (
+    savedCalendarFormat === "csv" &&
+    Array.isArray(savedCalendarData?.activities)
+  )
+) {
+
+// ========================================
+// END STEP 2925
+// ========================================// ========================================
+// START STEP 2926
+// PURPOSE:
+// Initialize the calendar review for
+// CSV, PDF, and image calendars.
+// Reset the selected day when loading
+// a calendar.
+// ========================================
+
+savedCalendarText = data.extracted_text ?? "";
+savedCalendarMonth = data.calendar_month;
+currentReviewDay = 1;
+
+// ========================================
+// END STEP 2926
+// ========================================
     await loadApprovedDays();
 
     updateApprovalProgress();
@@ -1660,38 +2266,247 @@ document.getElementById("approveDayButton").textContent =
 // ========================================
 // END STEP 2548
 // ========================================    
-    
-    const firstDayActivities = getCalendarDay(1);
-
-console.log(
-  "First calendar day loaded from Supabase:",
-  firstDayActivities
-);
-
-console.log(
-  "Saved calendar loaded:",
-  data.extracted_text.length,
-  "characters"
-);
-
-// ========================================
-// START STEP 1522
+    // ========================================
+// START STEP 2927
 // PURPOSE:
-// Load location names before displaying
-// the first day's calendar activities.
+// Load locations and display the first
+// calendar day using the appropriate
+// CSV, PDF, or image review interface.
 // ========================================
+
+console.log("Saved calendar loaded:", {
+  importId: currentImportId,
+  format: savedCalendarFormat,
+  month: savedCalendarMonth
+});
 
 await loadLocations();
 
+await displayCalendarReviewDay(1);
+
 // ========================================
-// END STEP 1522
+// END STEP 2927
 // ========================================
-    
-await displayReviewActivities(firstDayActivities);
   }
 }
 
+// ========================================
+// START STEP 2920
+// PURPOSE:
+// Select the appropriate review interface
+// based on the calendar import format.
+// ========================================
+// ========================================
+// START STEP 2928
+// PURPOSE:
+// Retrieve previously saved CSV activities
+// for a specific calendar import and date.
+// ========================================
 
+async function loadSavedStructuredActivities(importId, calendarDate) {
+
+  const { data, error } = await supabase
+    .from("activities")
+    .select(
+      "activity_position, activity_name, start_time, end_time, location, description, status, is_closure"
+    )
+    .eq("import_id", importId)
+    .eq("activity_date", calendarDate)
+    .order("activity_position", { ascending: true });
+
+  if (error) {
+    throw error;
+  }
+
+  return data ?? [];
+
+}
+
+// ========================================
+// END STEP 2928
+// ========================================
+// ========================================
+// START STEP 2929
+// PURPOSE:
+// Convert saved database activity times
+// to the HH:MM format used by the
+// structured CSV review interface.
+// ========================================
+
+function formatSavedStructuredTime(savedTime) {
+
+  if (!savedTime) {
+    return null;
+  }
+
+  return savedTime.substring(0, 5);
+
+}
+
+// ========================================
+// END STEP 2929
+// ========================================
+
+// ========================================
+// START STEP 2930
+// PURPOSE:
+// Match saved activities to their
+// original CSV activity positions.
+// ========================================
+
+function indexSavedStructuredActivities(savedActivities) {
+
+  const savedActivityMap = new Map();
+
+  for (const activity of savedActivities) {
+
+    savedActivityMap.set(
+      Number(activity.activity_position),
+      activity
+    );
+
+  }
+
+  return savedActivityMap;
+
+}
+
+// ========================================
+// END STEP 2930
+// ========================================
+
+// ========================================
+// START STEP 2931
+// PURPOSE:
+// Combine original CSV activity records
+// with previously saved corrections.
+// Preserve original review warnings.
+// ========================================
+
+function mergeSavedStructuredActivities(
+  originalActivities,
+  savedActivities
+) {
+
+  const savedActivityMap =
+    indexSavedStructuredActivities(savedActivities);
+
+  return originalActivities.map(originalActivity => {
+
+    const savedActivity = savedActivityMap.get(
+      Number(originalActivity.activity_position)
+    );
+
+    if (!savedActivity) {
+      return originalActivity;
+    }
+
+    return {
+      ...originalActivity,
+      activity_name: savedActivity.activity_name,
+      start_time: formatSavedStructuredTime(
+        savedActivity.start_time
+      ),
+      saved_location: savedActivity.location,
+      notes: savedActivity.description,
+      status: savedActivity.status,
+      is_closure: savedActivity.is_closure,
+      has_saved_values: true
+    };
+
+  });
+
+}
+
+// ========================================
+// END STEP 2931
+// ========================================
+    
+async function displayCalendarReviewDay(dayNumber) {
+  // START STEP 2959 — prevent stale day controls during loading.
+  if (calendarReviewLoading) return;
+  calendarReviewLoading = true;
+  const confirmation = document.getElementById("confirmDayTimes");
+  confirmation.checked = false;
+  confirmation.disabled = true;
+  document.getElementById("approveDayButton").disabled = true;
+  document.getElementById("reviewActivities").replaceChildren();
+  try {
+  // END STEP 2959
+
+  if (savedCalendarFormat === "csv") {
+
+  // ========================================
+// START STEP 2936
+// PURPOSE:
+// Retrieve previously saved activities
+// and merge them with the original CSV
+// records before displaying the day.
+// ========================================
+
+let dayActivities =
+  getStructuredCalendarDay(dayNumber);
+
+if (Array.isArray(dayActivities)) {
+
+  const calendarDate =
+    savedCalendarMonth.substring(0, 7) +
+    "-" +
+    String(dayNumber).padStart(2, "0");
+
+  try {
+
+    const savedActivities =
+      await loadSavedStructuredActivities(
+        currentImportId,
+        calendarDate
+      );
+
+    dayActivities = mergeSavedStructuredActivities(
+      dayActivities,
+      savedActivities
+    );
+
+  } catch (error) {
+
+    console.error(
+      "Could not load saved CSV activities:",
+      error
+    );
+
+    await displayStructuredReviewActivities(null);
+
+    alert(
+      "Saved activities could not be loaded. Please try again."
+    );
+
+    return;
+
+  }
+
+}
+
+await displayStructuredReviewActivities(dayActivities);
+
+// ========================================
+// END STEP 2936
+// ========================================
+  } else {
+
+    const dayText = getCalendarDay(dayNumber);
+
+    await displayReviewActivities(dayText);
+
+  }
+
+  } finally {
+    calendarReviewLoading = false;
+  }
+}
+
+// ========================================
+// END STEP 2920
+// ========================================
   
 async function displayReviewActivities(dayText) {
   const [year, month] = savedCalendarMonth.split("-").map(Number);
@@ -1722,6 +2537,23 @@ async function displayReviewActivities(dayText) {
     .filter(line => line.startsWith("-"));
 
 document.getElementById("confirmDayTimes").checked = false;
+
+// ========================================
+// START STEP 2919
+// PURPOSE:
+// Restore the daily confirmation checkbox
+// when displaying a PDF or image calendar
+// after reviewing a CSV calendar.
+// ========================================
+
+document.getElementById("confirmDayTimes").disabled = false;
+
+// ========================================
+// END STEP 2919
+// ========================================
+
+document.getElementById("approveDayButton").disabled = true;
+  
   document.getElementById("approveDayButton").disabled = true;
   
   const activityList = document.getElementById("reviewActivities");
@@ -1757,6 +2589,8 @@ activityText.className = "review-activity-text";
     activityText.textContent = savedCorrection
       ? savedCorrection.corrected_text
       : line.replace(/^-\s*/, "");
+
+    
 
     const canceledLabel = document.createElement("strong");
     canceledLabel.textContent = " — CANCELED";
@@ -2423,8 +3257,1218 @@ updateDisplayedTime();
     activityList.appendChild(item);
   });
 }
-    
-      
+// ========================================
+// START STEP 2872
+// PURPOSE:
+// Validate structured CSV activities
+// before allowing daily approval.
+// ========================================
+// ========================================
+// START STEP 2901
+// PURPOSE:
+// Collect reviewed CSV activity values
+// from the administrator review interface
+// for submission to the database.
+// ========================================
+
+function collectStructuredReviewActivities() {
+
+  const activityList =
+    document.getElementById("reviewActivities");
+// ========================================
+// START STEP 2905
+// PURPOSE:
+// Prevent approval of an empty CSV day
+// without explicit administrator
+// confirmation.
+// ========================================
+
+const structuredItems = activityList.querySelectorAll(
+  "li[data-activity-position]"
+);
+
+if (structuredItems.length === 0) {
+
+  const emptyDayCheckbox =
+    document.getElementById("confirmStructuredEmptyDay");
+
+  if (!emptyDayCheckbox || !emptyDayCheckbox.checked) {
+    return {
+      valid: false,
+      message: "Please confirm that the original calendar contains no activities for this date."
+    };
+  }
+}
+
+// ========================================
+// END STEP 2905
+// ========================================
+  const reviewedActivities = [];
+
+  activityList
+    .querySelectorAll("li[data-activity-position]")
+    .forEach(item => {
+
+      const locationSelect = item.querySelector(
+        ".structured-activity-location-select"
+      );
+
+      const otherLocation = item.querySelector(
+        ".structured-activity-other-location"
+      );
+
+      const location =
+        locationSelect.value === "__OTHER__"
+          ? otherLocation.value.trim()
+          : locationSelect.value;
+
+      reviewedActivities.push({
+        activity_position:
+          Number(item.dataset.activityPosition),
+
+        activity_name: item.querySelector(
+          ".review-activity-text"
+        ).textContent.trim(),
+
+        start_time: item.querySelector(
+          ".structured-activity-time-input"
+        ).value || null,
+
+        end_time: null,
+
+        location: location || null,
+
+        notes: item.querySelector(
+          ".structured-activity-notes"
+        ).dataset.notes || null,
+
+        status: item.querySelector(
+          ".structured-activity-status"
+        ).value,
+
+        is_closure: item.querySelector(
+          ".structured-activity-closure-input"
+        ).checked,
+
+        review_confirmed: item.querySelector(
+          ".structured-activity-review-confirmed"
+        )?.checked === true
+      });
+
+    });
+
+  return reviewedActivities;
+}
+
+// ========================================
+// END STEP 2901
+// ========================================
+// ========================================
+// START STEP 2902
+// PURPOSE:
+// Submit reviewed CSV activities to the
+// database for validation, saving,
+// and daily approval.
+// ========================================
+
+async function submitStructuredReviewDay(
+  importId,
+  approvalDate,
+  reviewedActivities,
+  emptyDayConfirmed
+) {
+
+  const { error } = await supabase.rpc(
+    "save_and_approve_csv_day",
+    {
+      p_import_id: importId,
+      p_calendar_date: approvalDate,
+      p_activities: reviewedActivities,
+      p_empty_day_confirmed:
+        emptyDayConfirmed === true
+    }
+  );
+
+  if (error) {
+    throw error;
+  }
+}
+
+// ========================================
+// END STEP 2902
+// ========================================
+function validateStructuredReviewDay() {
+
+  const activityList =
+    document.getElementById("reviewActivities");
+
+  const flaggedCheckboxes =
+    activityList.querySelectorAll(
+      ".structured-activity-review-confirmed"
+    );
+
+  for (const checkbox of flaggedCheckboxes) {
+
+    if (!checkbox.checked) {
+      return {
+        valid: false,
+        message:
+          "Please confirm every activity flagged for special review."
+      };
+    }
+
+  }
+
+  const locationSelects =
+    activityList.querySelectorAll(
+      ".structured-activity-location-select"
+    );
+
+  for (const locationSelect of locationSelects) {
+
+    if (locationSelect.value === "__OTHER__") {
+
+      const item = locationSelect.closest("li");
+
+      const customLocation = item.querySelector(
+        ".structured-activity-other-location"
+      );
+
+      if (!customLocation || !customLocation.value.trim()) {
+
+        return {
+          valid: false,
+          message:
+            "Please enter a location for every activity where Other is selected."
+        };
+
+      }
+
+    }
+
+  }
+
+  return {
+    valid: true,
+    message: ""
+  };
+
+}
+
+// ========================================
+// END STEP 2872
+// ========================================    
+ // ========================================
+// START STEP 2854
+// PURPOSE:
+// Display structured CSV calendar records
+// without interpreting extracted text
+// or guessing AM/PM values.
+// ========================================
+
+async function displayStructuredReviewActivities(dayActivities) {
+
+  const activityList =
+    document.getElementById("reviewActivities");
+
+  const confirmDayTimes =
+    document.getElementById("confirmDayTimes");
+
+  const approveDayButton =
+    document.getElementById("approveDayButton");
+
+  confirmDayTimes.checked = false;
+  confirmDayTimes.disabled = true;
+  approveDayButton.disabled = true;
+
+  activityList.replaceChildren();
+
+  // ========================================
+// START STEP 2950
+// PURPOSE:
+// Reset unsaved-changes tracking when
+// the structured activity list is
+// cleared for a new review.
+// ========================================
+
+structuredDayHasUnsavedChanges = false;
+
+// ========================================
+// END STEP 2950
+// ========================================
+
+  if (!Array.isArray(dayActivities)) {
+    const item = document.createElement("li");
+    item.textContent =
+      "Structured calendar data could not be loaded.";
+
+    activityList.appendChild(item);
+    return;
+  }
+// ========================================
+// START STEP 2855
+// PURPOSE:
+// Warn the administrator when the CSV
+// contains no records for the selected day.
+// Do not assume that the day is empty.
+// ========================================
+
+if (dayActivities.length === 0) {
+  const item = document.createElement("li");
+
+  item.textContent =
+    "No records were found for this date in the CSV file. " +
+    "Check the original calendar before approving this day.";
+
+  item.style.fontWeight = "bold";
+  item.style.color = "#B45309";
+
+// ========================================
+// START STEP 2903
+// PURPOSE:
+// Require explicit confirmation before
+// approving a day with no CSV activities.
+// ========================================
+
+const emptyDayLabel = document.createElement("label");
+
+const emptyDayCheckbox = document.createElement("input");
+
+emptyDayCheckbox.type = "checkbox";
+emptyDayCheckbox.id = "confirmStructuredEmptyDay";
+emptyDayCheckbox.checked = false;
+
+emptyDayCheckbox.addEventListener("change", function() {
+  confirmDayTimes.checked = false;
+  confirmDayTimes.disabled = !this.checked;
+  approveDayButton.disabled = true;
+});
+
+emptyDayLabel.appendChild(emptyDayCheckbox);
+
+emptyDayLabel.appendChild(
+  document.createTextNode(
+    " I have checked the original calendar and confirmed that there are no activities on this date."
+  )
+);
+
+item.appendChild(document.createElement("br"));
+item.appendChild(emptyDayLabel);
+
+activityList.appendChild(item);
+
+return;
+
+// ========================================
+// END STEP 2903
+// ========================================
+}
+
+// ========================================
+// END STEP 2855
+// ========================================
+  // ========================================
+// START STEP 2856
+// PURPOSE:
+// Display each structured CSV activity
+// using its original activity position
+// and validated activity name.
+// ========================================
+
+dayActivities.forEach(activity => {
+
+  const item = document.createElement("li");
+
+  item.dataset.activityPosition =
+    String(activity.activity_position);
+
+  const activityText = document.createElement("span");
+
+  activityText.className = "review-activity-text";
+  activityText.textContent = activity.activity_name;
+  activityText.style.fontWeight = "bold";
+
+  item.appendChild(activityText);
+
+  // ========================================
+// START STEP 2857
+// PURPOSE:
+// Display the validated CSV starting time
+// in a familiar 12-hour AM/PM format.
+// Preserve the original 24-hour value.
+// ========================================
+
+const timeLabel = document.createElement("div");
+
+timeLabel.className = "structured-activity-time";
+
+timeLabel.dataset.startTime =
+  activity.start_time || "";
+
+if (activity.start_time) {
+
+  const [hour, minute] =
+    activity.start_time.split(":").map(Number);
+
+  const period = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+
+  timeLabel.textContent =
+    "Starting time: " +
+    displayHour + ":" +
+    String(minute).padStart(2, "0") +
+    " " + period;
+
+} else {
+
+  timeLabel.textContent =
+    "Starting time: Not specified";
+
+}
+
+timeLabel.style.marginTop = "6px";
+
+item.appendChild(timeLabel);
+
+// ========================================
+// END STEP 2857
+// ========================================
+// ========================================
+// START STEP 2858
+// PURPOSE:
+// Display the location from the CSV record.
+// Translate known abbreviations and warn
+// the administrator about unknown locations.
+// ========================================
+
+const locationLabel = document.createElement("div");
+
+locationLabel.className = "structured-activity-location";
+
+// ========================================
+// START STEP 2933
+// PURPOSE:
+// Display previously saved locations
+// when available, including locations
+// intentionally left blank.
+// Otherwise use the original CSV location.
+// ========================================
+
+const locationCode =
+  (activity.location_code || "").trim();
+
+const fullLocation = locationCode
+  ? locationDictionary[locationCode.toUpperCase()]
+  : null;
+
+if (activity.has_saved_values === true) {
+
+  locationLabel.textContent = activity.saved_location
+    ? "Location: " + activity.saved_location
+    : "Location: Not specified";
+
+} else if (fullLocation) {
+
+  locationLabel.textContent =
+    "Location: " + fullLocation;
+
+} else if (locationCode) {
+
+  locationLabel.textContent =
+    "Unknown location abbreviation: " + locationCode;
+
+  locationLabel.style.color = "#B45309";
+  locationLabel.style.fontWeight = "bold";
+
+} else {
+
+  locationLabel.textContent =
+    "Location: Not specified";
+
+}
+
+locationLabel.style.marginTop = "6px";
+
+item.appendChild(locationLabel);
+
+// ========================================
+// END STEP 2933
+// ========================================
+
+// ========================================
+// END STEP 2858
+// ========================================
+// ========================================
+// START STEP 2859
+// PURPOSE:
+// Display additional notes supplied in
+// the CSV without modifying the activity
+// name, time, or location.
+// ========================================
+
+const activityNotes = document.createElement("div");
+
+activityNotes.className = "structured-activity-notes";
+
+activityNotes.dataset.notes = activity.notes || "";
+
+if (activity.notes) {
+
+  activityNotes.textContent =
+    "Notes: " + activity.notes;
+
+  activityNotes.style.marginTop = "6px";
+  activityNotes.style.whiteSpace = "pre-wrap";
+
+} else {
+
+  activityNotes.hidden = true;
+
+}
+
+item.appendChild(activityNotes);
+
+// ========================================
+// END STEP 2859
+// ========================================
+  // ========================================
+// START STEP 2860
+// PURPOSE:
+// Identify closure notices separately
+// from regular scheduled activities.
+// Preserve the original closure indicator.
+// ========================================
+
+item.dataset.isClosure =
+  activity.is_closure === true ? "true" : "false";
+
+if (activity.is_closure === true) {
+
+  const closureLabel = document.createElement("div");
+
+  closureLabel.className = "structured-activity-closure";
+  closureLabel.textContent = "CLOSURE NOTICE";
+
+  closureLabel.style.fontWeight = "bold";
+  closureLabel.style.color = "#B45309";
+  closureLabel.style.marginTop = "6px";
+
+  item.appendChild(closureLabel);
+
+}
+
+// ========================================
+// END STEP 2860
+// ========================================
+
+// ========================================
+// START STEP 2861
+// PURPOSE:
+// Highlight CSV records that require
+// additional administrator review.
+// Preserve the original review indicator.
+// ========================================
+
+item.dataset.needsReview =
+  activity.needs_review === true ? "true" : "false";
+
+if (activity.needs_review === true) {
+
+  const reviewWarning = document.createElement("div");
+
+  reviewWarning.className = "structured-activity-warning";
+
+  reviewWarning.textContent =
+    "REVIEW REQUIRED — Check against the original calendar.";
+
+  reviewWarning.style.fontWeight = "bold";
+  reviewWarning.style.color = "#B91C1C";
+  reviewWarning.style.marginTop = "8px";
+  reviewWarning.style.padding = "8px";
+  reviewWarning.style.backgroundColor = "#FEF2F2";
+  reviewWarning.style.border = "1px solid #B91C1C";
+
+  item.appendChild(reviewWarning);
+  // ========================================
+// START STEP 2862
+// PURPOSE:
+// Require individual confirmation of
+// activities flagged for special review.
+// ========================================
+
+const reviewConfirmLabel = document.createElement("label");
+
+reviewConfirmLabel.style.display = "block";
+reviewConfirmLabel.style.marginTop = "8px";
+
+const reviewConfirmCheckbox = document.createElement("input");
+
+reviewConfirmCheckbox.type = "checkbox";
+reviewConfirmCheckbox.className =
+  "structured-activity-review-confirmed";
+
+reviewConfirmCheckbox.checked = false;
+
+reviewConfirmLabel.appendChild(reviewConfirmCheckbox);
+
+reviewConfirmLabel.appendChild(
+  document.createTextNode(
+    " I have checked this activity against the original calendar."
+  )
+);
+
+reviewConfirmCheckbox.addEventListener("change", function () {
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+item.appendChild(reviewConfirmLabel);
+
+// ========================================
+// END STEP 2862
+// ========================================
+
+}
+// ========================================
+// START STEP 2863
+// PURPOSE:
+// Allow the administrator to correct
+// the structured activity name without
+// changing other activity fields.
+// ========================================
+
+const editNameButton = document.createElement("button");
+
+editNameButton.type = "button";
+editNameButton.textContent = "Edit Activity Name";
+editNameButton.style.display = "block";
+editNameButton.style.marginTop = "8px";
+
+editNameButton.addEventListener("click", function () {
+
+  const correctedName = prompt(
+    "Enter the correct activity name:",
+    activityText.textContent
+  );
+
+  if (correctedName === null) {
+    return;
+  }
+
+  if (correctedName.trim() === "") {
+    alert("The activity name cannot be blank.");
+    return;
+  }
+
+  if (correctedName.trim() === activityText.textContent) {
+    return;
+  }
+
+  activityText.textContent = correctedName.trim();
+
+// ========================================
+// START STEP 2939
+// PURPOSE:
+// Record an unsaved change when an
+// administrator edits an activity name.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2939
+// ========================================
+
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+item.appendChild(editNameButton);
+
+// ========================================
+// END STEP 2863
+// ========================================
+  // ========================================
+// START STEP 2864
+// PURPOSE:
+// Allow the administrator to correct
+// the starting time while preserving
+// the 24-hour format for database saving.
+// ========================================
+
+const timeEditLabel = document.createElement("label");
+
+timeEditLabel.style.display = "block";
+timeEditLabel.style.marginTop = "8px";
+timeEditLabel.textContent = "Correct starting time: ";
+
+const timeInput = document.createElement("input");
+
+timeInput.type = "time";
+timeInput.className = "structured-activity-time-input";
+timeInput.value = activity.start_time || "";
+timeInput.step = "60";
+
+timeInput.addEventListener("change", function () {
+  // ========================================
+// START STEP 2940
+// PURPOSE:
+// Record an unsaved change when an
+// administrator changes an activity time.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2940
+// ========================================
+
+  const correctedTime = timeInput.value;
+
+  timeLabel.dataset.startTime = correctedTime;
+
+  if (correctedTime) {
+
+    const [hour, minute] =
+      correctedTime.split(":").map(Number);
+
+    const period = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour % 12 || 12;
+
+    timeLabel.textContent =
+      "Starting time: " +
+      displayHour + ":" +
+      String(minute).padStart(2, "0") +
+      " " + period;
+
+  } else {
+
+    timeLabel.textContent =
+      "Starting time: Not specified";
+
+  }
+
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+timeEditLabel.appendChild(timeInput);
+item.appendChild(timeEditLabel);
+
+// ========================================
+// END STEP 2864
+// ========================================
+
+  // ========================================
+// START STEP 2865
+// PURPOSE:
+// Allow the administrator to correct
+// a structured activity's location using
+// the existing location dictionary.
+// ========================================
+
+const locationEditLabel = document.createElement("label");
+
+locationEditLabel.style.display = "block";
+locationEditLabel.style.marginTop = "8px";
+locationEditLabel.textContent = "Correct location: ";
+
+const locationSelect = document.createElement("select");
+
+locationSelect.className =
+  "structured-activity-location-select";
+
+const blankOption = document.createElement("option");
+
+blankOption.value = "";
+blankOption.textContent = "No location specified";
+
+locationSelect.appendChild(blankOption);
+
+const uniqueLocations = [...new Set(
+  Object.values(locationDictionary)
+)];
+
+uniqueLocations.sort((a, b) => a.localeCompare(b));
+
+uniqueLocations.forEach(fullName => {
+
+  const option = document.createElement("option");
+
+  option.value = fullName;
+  option.textContent = fullName;
+
+  locationSelect.appendChild(option);
+
+});
+
+const otherOption = document.createElement("option");
+
+otherOption.value = "__OTHER__";
+otherOption.textContent = "Other — Enter Location";
+
+locationSelect.appendChild(otherOption);
+
+// ========================================
+// START STEP 2934
+// PURPOSE:
+// Restore a previously saved location
+// in the dropdown, including intentionally
+// blank locations and custom locations.
+// ========================================
+
+if (activity.has_saved_values === true) {
+
+  const savedLocation = activity.saved_location || "";
+
+  const matchingOption = Array.from(
+    locationSelect.options
+  ).some(option => option.value === savedLocation);
+
+  locationSelect.value = matchingOption
+    ? savedLocation
+    : "__OTHER__";
+
+} else {
+
+  locationSelect.value = fullLocation ||
+    (locationCode ? "__OTHER__" : "");
+
+}
+
+// ========================================
+// END STEP 2934
+// ========================================
+locationEditLabel.appendChild(locationSelect);
+
+item.appendChild(locationEditLabel);
+
+// ========================================
+// END STEP 2865
+// ========================================
+  // ========================================
+// START STEP 2866
+// PURPOSE:
+// Allow the administrator to enter a
+// custom location when Other is selected.
+// Preserve unrecognized CSV locations.
+// ========================================
+
+const otherLocationInput = document.createElement("input");
+
+otherLocationInput.type = "text";
+
+otherLocationInput.className =
+  "structured-activity-other-location";
+
+otherLocationInput.placeholder = "Enter location";
+
+otherLocationInput.setAttribute(
+  "aria-label",
+  "Custom activity location"
+);
+
+otherLocationInput.style.marginTop = "8px";
+
+// ========================================
+// START STEP 2935
+// PURPOSE:
+// Restore previously saved custom
+// locations when revisiting a CSV day.
+// Preserve unknown original CSV locations
+// when no saved values exist.
+// ========================================
+
+if (activity.has_saved_values === true) {
+
+  otherLocationInput.value =
+    locationSelect.value === "__OTHER__"
+      ? (activity.saved_location || "")
+      : "";
+
+} else {
+
+  otherLocationInput.value =
+    !fullLocation && locationCode ? locationCode : "";
+
+}
+
+// ========================================
+// END STEP 2935
+// ========================================
+otherLocationInput.hidden =
+  locationSelect.value !== "__OTHER__";
+
+item.appendChild(otherLocationInput);
+
+locationSelect.addEventListener("change", function () {
+
+  otherLocationInput.hidden =
+    locationSelect.value !== "__OTHER__";
+
+});
+
+// ========================================
+// END STEP 2866
+// ========================================
+  // ========================================
+// START STEP 2867
+// PURPOSE:
+// Synchronize the displayed location
+// with the administrator's selection.
+// Require reconfirmation after changes.
+// ========================================
+
+function updateStructuredLocation() {
+// ========================================
+// START STEP 2941
+// PURPOSE:
+// Record an unsaved change when an
+// administrator changes an activity
+// location or enters a custom location.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2941
+// ========================================
+  
+  const selectedLocation =
+    locationSelect.value === "__OTHER__"
+      ? otherLocationInput.value.trim()
+      : locationSelect.value;
+
+  locationLabel.textContent = selectedLocation
+    ? "Location: " + selectedLocation
+    : "Location: Not specified";
+
+  locationLabel.style.color = "";
+  locationLabel.style.fontWeight = "";
+
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+}
+
+locationSelect.addEventListener(
+  "change",
+  updateStructuredLocation
+);
+
+otherLocationInput.addEventListener(
+  "input",
+  updateStructuredLocation
+);
+
+// ========================================
+// END STEP 2867
+// ========================================
+  // ========================================
+// START STEP 2868
+// PURPOSE:
+// Allow the administrator to add, correct,
+// or remove notes without changing the
+// activity name, time, or location.
+// ========================================
+
+const editNotesButton = document.createElement("button");
+
+editNotesButton.type = "button";
+editNotesButton.textContent = "Edit Notes";
+editNotesButton.style.display = "block";
+editNotesButton.style.marginTop = "8px";
+
+editNotesButton.addEventListener("click", function () {
+
+  const correctedNotes = prompt(
+    "Enter activity notes (leave blank to remove notes):",
+    activityNotes.dataset.notes || ""
+  );
+
+  if (correctedNotes === null) {
+    return;
+  }
+
+  const newNotes = correctedNotes.trim();
+
+  if (newNotes === activityNotes.dataset.notes) {
+    return;
+  }
+
+  activityNotes.dataset.notes = newNotes;
+  // ========================================
+// START STEP 2942
+// PURPOSE:
+// Record an unsaved change when an
+// administrator edits or removes
+// activity notes.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2942
+// ========================================
+
+  activityNotes.textContent = newNotes
+    ? "Notes: " + newNotes
+    : "";
+
+  activityNotes.hidden = !newNotes;
+  activityNotes.style.marginTop = "6px";
+  activityNotes.style.whiteSpace = "pre-wrap";
+
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+item.appendChild(editNotesButton);
+
+// ========================================
+// END STEP 2868
+// ========================================
+  // ========================================
+// START STEP 2869
+// PURPOSE:
+// Allow the administrator to mark a
+// structured calendar entry as scheduled
+// or canceled without deleting the record.
+// ========================================
+
+const statusLabel = document.createElement("label");
+
+statusLabel.style.display = "block";
+statusLabel.style.marginTop = "8px";
+statusLabel.textContent = "Activity status: ";
+
+const statusSelect = document.createElement("select");
+
+statusSelect.className = "structured-activity-status";
+
+const scheduledOption = document.createElement("option");
+
+scheduledOption.value = "scheduled";
+scheduledOption.textContent = "Scheduled";
+
+const canceledOption = document.createElement("option");
+
+canceledOption.value = "canceled";
+canceledOption.textContent = "Canceled / Exclude";
+
+statusSelect.appendChild(scheduledOption);
+statusSelect.appendChild(canceledOption);
+
+// ========================================
+// START STEP 2932
+// PURPOSE:
+// Restore the previously saved activity
+// status when revisiting a CSV day.
+// Default new activities to scheduled.
+// ========================================
+
+statusSelect.value =
+  activity.status === "canceled"
+    ? "canceled"
+    : "scheduled";
+
+// ========================================
+// END STEP 2932
+// ========================================
+statusSelect.addEventListener("change", function () {
+// ========================================
+// START STEP 2943
+// PURPOSE:
+// Record an unsaved change when an
+// administrator changes an activity
+// status to scheduled or canceled.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2943
+// ========================================
+  
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+statusLabel.appendChild(statusSelect);
+
+item.appendChild(statusLabel);
+
+// ========================================
+// END STEP 2869
+// ========================================
+  // ========================================
+// START STEP 2870
+// PURPOSE:
+// Allow the administrator to correct
+// the closure classification independently
+// of the scheduled or canceled status.
+// ========================================
+
+const closureEditLabel = document.createElement("label");
+
+closureEditLabel.style.display = "block";
+closureEditLabel.style.marginTop = "8px";
+
+const closureCheckbox = document.createElement("input");
+
+closureCheckbox.type = "checkbox";
+closureCheckbox.className = "structured-activity-closure-input";
+closureCheckbox.checked = activity.is_closure === true;
+
+closureEditLabel.appendChild(closureCheckbox);
+
+closureEditLabel.appendChild(
+  document.createTextNode(" This entry is a closure notice.")
+);
+
+closureCheckbox.addEventListener("change", function () {
+// ========================================
+// START STEP 2944
+// PURPOSE:
+// Record an unsaved change when an
+// administrator adds or removes
+// an activity closure designation.
+// ========================================
+
+markStructuredDayChanged();
+
+// ========================================
+// END STEP 2944
+// ========================================
+
+  item.dataset.isClosure =
+    closureCheckbox.checked ? "true" : "false";
+
+  let closureLabel = item.querySelector(
+    ".structured-activity-closure"
+  );
+
+  if (closureCheckbox.checked) {
+
+    if (!closureLabel) {
+
+      closureLabel = document.createElement("div");
+
+      closureLabel.className =
+        "structured-activity-closure";
+
+      closureLabel.textContent = "CLOSURE NOTICE";
+      closureLabel.style.fontWeight = "bold";
+      closureLabel.style.color = "#B45309";
+
+      item.insertBefore(closureLabel, closureEditLabel);
+
+    }
+
+  } else if (closureLabel) {
+
+    closureLabel.remove();
+
+  }
+
+  const reviewCheckbox = item.querySelector(
+    ".structured-activity-review-confirmed"
+  );
+
+  if (reviewCheckbox) {
+    reviewCheckbox.checked = false;
+  }
+
+  confirmDayTimes.checked = false;
+  approveDayButton.disabled = true;
+
+});
+
+item.appendChild(closureEditLabel);
+
+// ========================================
+// END STEP 2870
+// ========================================
+// ========================================
+  
+// END STEP 2861
+// ========================================
+  
+  item.style.padding = "8px 0";
+  item.style.borderBottom = "1px solid #ddd";
+
+  activityList.appendChild(item);
+
+});
+
+// ========================================
+// END STEP 2856
+// ========================================
+// ========================================
+// START STEP 2904
+// PURPOSE:
+// Enable daily confirmation after all
+// structured activity controls have
+// been successfully created.
+// ========================================
+
+confirmDayTimes.disabled = false;
+confirmDayTimes.checked = false;
+approveDayButton.disabled = true;
+
+// ========================================
+// END STEP 2904
+// ========================================
+}
+
+// END STEP 2854
+// ========================================     
       
   function getCalendarDay(dayNumber) {
   if (!savedCalendarText) {
@@ -2478,7 +4522,36 @@ return savedCalendarText
   .split("\n---")[0]
   .trim();
       }
-      
+ // ========================================
+// START STEP 2852
+// PURPOSE:
+// Retrieve structured CSV activities for
+// a specific calendar date without
+// parsing or reinterpreting activity times.
+// ========================================
+
+function getStructuredCalendarDay(dayNumber) {
+
+  if (
+    savedCalendarFormat !== "csv" ||
+    !savedCalendarMonth ||
+    !Array.isArray(savedCalendarData?.activities)
+  ) {
+    return null;
+  }
+
+  const selectedDate =
+    savedCalendarMonth.substring(0, 7) +
+    "-" +
+    String(dayNumber).padStart(2, "0");
+
+  return savedCalendarData.activities.filter(
+    activity => activity.activity_date === selectedDate
+  );
+}
+
+// END STEP 2852
+// ========================================     
 // START STEP 1692
 // PURPOSE: Disable the old test-saving button.
 document.getElementById("testSaveButton").addEventListener("click", async function () {
@@ -2673,6 +4746,37 @@ window.testCalendarDay = getCalendarDay;
       
     document.getElementById("testExtractionButton")
   .addEventListener("click", async function() {
+// ========================================
+// START STEP 2910
+// PURPOSE:
+// Prevent processing another calendar
+// while CSV activities are being saved.
+// ========================================
+
+if (structuredSaveInProgress || calendarReviewLoading || calendarProcessing) {
+  return;
+}
+
+// ========================================
+// END STEP 2910
+// ========================================
+
+// ========================================
+// START STEP 2952
+// PURPOSE:
+// Warn the administrator before processing
+// another calendar when the current CSV
+// calendar contains unsaved corrections.
+// ========================================
+
+if (!confirmLeavingStructuredDay()) {
+  return;
+}
+
+// ========================================
+// END STEP 2952
+// ========================================
+    
     const button = this;
 
     // ========================================
@@ -2708,6 +4812,7 @@ if (!Number.isSafeInteger(importId) || importId <= 0) {
 // END STEP 2705
 // ========================================
     button.disabled = true;
+    calendarProcessing = true;
 
 // ========================================
 // START STEP 2729
@@ -2787,7 +4892,7 @@ console.log("Calendar extraction diagnostics:",
 // pending upload list after extraction.
 // ========================================
 
-await loadSavedCalendar();
+await loadSavedCalendar(importId);
 await loadPendingCalendars();
 
 // ========================================
@@ -2824,6 +4929,8 @@ button.hidden = true;
         // ======================================== 
 
     } finally {
+      calendarProcessing = false;
+      document.getElementById("pendingCalendarSelect").disabled = false;
       button.disabled = false;
     }
   });
@@ -2889,7 +4996,23 @@ const { data: newImport, error: recordError } =  await supabase
       community_id: 1,
       calendar_month: month + "-01",
       original_filename: file.name,
-      storage_path: storagePath,
+
+// ========================================
+// START STEP 2820
+// PURPOSE:
+// Identify and record the calendar file format
+// so the correct processing method can be used.
+// ========================================
+
+import_format: file.name.toLowerCase().endsWith(".csv")
+  ? "csv"
+  : file.name.toLowerCase().endsWith(".pdf")
+    ? "pdf"
+    : "image",
+
+// END STEP 2820
+
+storage_path: storagePath,
       status: "uploaded",
            uploaded_by: userData.user.id
     })
