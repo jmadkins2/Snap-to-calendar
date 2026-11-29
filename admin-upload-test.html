@@ -284,10 +284,27 @@ const reviewScrollArea =
   document.getElementById("reviewActivities");
 
 // Redirect Page Up and Page Down to page scrolling.
-reviewScrollArea.addEventListener("keydown", function(event) {
+
+
+// ========================================
+// START STEP 3166
+// PURPOSE:
+// Prevent Page Up and Page Down from
+// accidentally changing activity values.
+// Move keyboard focus away from the field
+// and scroll the page instead.
+// ========================================
+
+window.addEventListener("keydown", function(event) {
 
   if (
-    !event.target.matches("input, select") ||
+    event.key !== "PageDown" &&
+    event.key !== "PageUp"
+  ) {
+    return;
+  }
+
+  if (
     event.ctrlKey ||
     event.altKey ||
     event.metaKey ||
@@ -296,23 +313,37 @@ reviewScrollArea.addEventListener("keydown", function(event) {
     return;
   }
 
+  const activeField = document.activeElement;
+
   if (
-    event.key === "PageDown" ||
-    event.key === "PageUp"
+    !reviewScrollArea.contains(activeField) ||
+    !activeField.matches("input, select")
   ) {
-    event.preventDefault();
-
-    const direction =
-      event.key === "PageDown" ? 1 : -1;
-
-    window.scrollBy({
-      top: direction * window.innerHeight * 0.85,
-      behavior: "instant"
-    });
+    return;
   }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  // Remove focus to prevent field changes.
+  activeField.blur();
+
+  // Scroll in the requested direction.
+  const direction =
+    event.key === "PageDown" ? 1 : -1;
+
+  window.scrollBy({
+    top: direction * window.innerHeight * 0.85,
+    behavior: "instant"
+  });
 
 }, true);
 
+// ========================================
+// END STEP 3166
+// ========================================
+
+      
 // Prevent mouse-wheel changes to focused fields.
 reviewScrollArea.addEventListener("wheel", function(event) {
 
