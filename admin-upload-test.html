@@ -1741,6 +1741,17 @@ let calendarProcessing = false;
 // is modified by the administrator.
 // ========================================
 
+// START STEP 3113 — Reset the visual review indicator after activity edits.
+function updateReviewIndicatorForItem(item) {
+  const warning = item.querySelector(".structured-activity-warning");
+  if (!warning) return;
+  warning.textContent = "REVIEW REQUIRED — Check against the original calendar.";
+  warning.style.color = "#B91C1C";
+  warning.style.backgroundColor = "#FEF2F2";
+  warning.style.border = "1px solid #B91C1C";
+}
+// END STEP 3113
+
 function markStructuredDayChanged() {
 
   structuredDayHasUnsavedChanges = true;
@@ -2420,7 +2431,7 @@ async function loadSavedStructuredActivities(importId, calendarDate) {
   const { data, error } = await supabase
     .from("activities")
     .select(
-      "activity_position, activity_name, start_time, end_time, location, description, status, is_closure"
+      "activity_position, activity_name, start_time, end_time, location, description, status, is_closure, needs_review"
     )
     .eq("import_id", importId)
     .eq("activity_date", calendarDate)
@@ -2497,7 +2508,8 @@ function indexSavedStructuredActivities(savedActivities) {
 
 function mergeSavedStructuredActivities(
   originalActivities,
-  savedActivities
+  savedActivities,
+  dayApproved
 ) {
 
   const savedActivityMap =
@@ -2523,6 +2535,8 @@ function mergeSavedStructuredActivities(
       notes: savedActivity.description,
       status: savedActivity.status,
       is_closure: savedActivity.is_closure,
+      // STEP 3113 — Restore only confirmed, saved reviews on approved days.
+      review_completed: dayApproved && savedActivity.needs_review === false,
       has_saved_values: true
     };
 
@@ -2577,10 +2591,22 @@ if (Array.isArray(dayActivities)) {
         calendarDate
       );
 
+    // START STEP 3113 — Verify the saved day approval before restoring reviews.
+    const { data: dayApproval, error: dayApprovalError } = await supabase
+      .from("calendar_day_approvals")
+      .select("calendar_date")
+      .eq("import_id", currentImportId)
+      .eq("community_id", 1)
+      .eq("calendar_date", calendarDate)
+      .not("activities_saved_at", "is", null)
+      .maybeSingle();
+    if (dayApprovalError) throw dayApprovalError;
     dayActivities = mergeSavedStructuredActivities(
       dayActivities,
-      savedActivities
+      savedActivities,
+      Boolean(dayApproval)
     );
+    // END STEP 3113
 
   } catch (error) {
 
@@ -4005,7 +4031,7 @@ reviewConfirmCheckbox.type = "checkbox";
 reviewConfirmCheckbox.className =
   "structured-activity-review-confirmed";
 
-reviewConfirmCheckbox.checked = false;
+reviewConfirmCheckbox.checked = activity.review_completed === true;
 
 reviewConfirmLabel.appendChild(reviewConfirmCheckbox);
 
@@ -4015,14 +4041,27 @@ reviewConfirmLabel.appendChild(
   )
 );
 
+// START STEP 3113 — Keep review status synchronized with confirmation.
+function updateReviewIndicator() {
+  const completed = reviewConfirmCheckbox.checked;
+  reviewWarning.textContent = completed
+    ? "REVIEW COMPLETED — Activity checked against the original calendar."
+    : "REVIEW REQUIRED — Check against the original calendar.";
+  reviewWarning.style.color = completed ? "#166534" : "#B91C1C";
+  reviewWarning.style.backgroundColor = completed ? "#F0FDF4" : "#FEF2F2";
+  reviewWarning.style.border = "1px solid " + (completed ? "#166534" : "#B91C1C");
+}
+updateReviewIndicator();
 reviewConfirmCheckbox.addEventListener("change", function () {
-
+  updateReviewIndicator();
+  markStructuredDayChanged();
   confirmDayTimes.checked = false;
   approveDayButton.disabled = true;
 
 });
 
 item.appendChild(reviewConfirmLabel);
+// END STEP 3113
 
 // ========================================
 // END STEP 2862
@@ -4085,6 +4124,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
@@ -4163,6 +4204,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
@@ -4370,6 +4413,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
@@ -4451,6 +4496,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
@@ -4531,6 +4578,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
@@ -4621,6 +4670,8 @@ markStructuredDayChanged();
 
   if (reviewCheckbox) {
     reviewCheckbox.checked = false;
+    // STEP 3113 — Editing a flagged activity requires a new review.
+    updateReviewIndicatorForItem(item);
   }
 
   confirmDayTimes.checked = false;
